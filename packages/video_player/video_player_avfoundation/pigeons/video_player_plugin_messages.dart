@@ -49,4 +49,7 @@ abstract class AVFoundationVideoPlayerApi {
   void setMixWithOthers(bool mixWithOthers);
   @SwiftFunction('fileURLForAsset(name:package:)')
   String? getAssetUrl(String asset, String? package);
+
+  @SwiftFunction('isPictureInPictureSupported()')
+  bool isPictureInPictureSupported();
 }

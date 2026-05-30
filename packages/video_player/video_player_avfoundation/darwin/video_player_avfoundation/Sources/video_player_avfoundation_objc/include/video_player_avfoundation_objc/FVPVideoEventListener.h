@@ -31,6 +31,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)videoPlayerDidSetPlaying:(BOOL)playing;
 /// Called when the video player has been disposed on the Dart side.
 - (void)videoPlayerWasDisposed;
+/// Called when the video player started picture in picture.
+- (void)videoPlayerDidStartPictureInPicture;
+/// Called when the video player stopped picture in picture.
+- (void)videoPlayerDidStopPictureInPicture;
 @end
 
 NS_ASSUME_NONNULL_END

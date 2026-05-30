@@ -180,6 +180,39 @@ class AVFoundationVideoPlayer extends VideoPlayerPlatform {
   }
 
   @override
+  Future<bool> isPictureInPictureSupported() {
+    return _api.isPictureInPictureSupported();
+  }
+
+  @override
+  Future<void> setAutomaticallyStartPictureInPicture({
+    required int playerId,
+    required bool enableStartPictureInPictureAutomaticallyFromInline,
+  }) {
+    return _playerWith(id: playerId).setAutomaticallyStartPictureInPicture(
+      enableStartPictureInPictureAutomaticallyFromInline,
+    );
+  }
+
+  @override
+  Future<void> setPictureInPictureOverlayRect({
+    required int playerId,
+    required Rect rect,
+  }) {
+    return _playerWith(id: playerId).setPictureInPictureOverlayRect(rect);
+  }
+
+  @override
+  Future<void> startPictureInPicture(int playerId) {
+    return _playerWith(id: playerId).startPictureInPicture();
+  }
+
+  @override
+  Future<void> stopPictureInPicture(int playerId) {
+    return _playerWith(id: playerId).stopPictureInPicture();
+  }
+
+  @override
   Future<List<VideoAudioTrack>> getAudioTracks(int playerId) async {
     final List<MediaSelectionAudioTrackData> nativeData = await _playerWith(
       id: playerId,
@@ -290,6 +323,23 @@ class _PlayerInstance {
   Future<void> selectAudioTrack(int trackIndex) =>
       _api.selectAudioTrack(trackIndex);
 
+  Future<void> setAutomaticallyStartPictureInPicture(bool enable) =>
+      _api.setAutomaticallyStartPictureInPicture(enable);
+
+  Future<void> setPictureInPictureOverlayRect(Rect rect) =>
+      _api.setPictureInPictureOverlayRect(
+        PictureInPictureOverlayRect(
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        ),
+      );
+
+  Future<void> startPictureInPicture() => _api.startPictureInPicture();
+
+  Future<void> stopPictureInPicture() => _api.stopPictureInPicture();
+
   Stream<VideoEvent> get videoEvents {
     _eventSubscription ??= _eventChannel.receiveBroadcastStream().listen(
       _onStreamEvent,
@@ -331,6 +381,12 @@ class _PlayerInstance {
       'isPlayingStateUpdate' => VideoEvent(
         eventType: VideoEventType.isPlayingStateUpdate,
         isPlaying: map['isPlaying'] as bool,
+      ),
+      'startingPictureInPicture' => VideoEvent(
+        eventType: VideoEventType.startingPictureInPicture,
+      ),
+      'stoppedPictureInPicture' => VideoEvent(
+        eventType: VideoEventType.stoppedPictureInPicture,
       ),
       _ => VideoEvent(eventType: VideoEventType.unknown),
     });

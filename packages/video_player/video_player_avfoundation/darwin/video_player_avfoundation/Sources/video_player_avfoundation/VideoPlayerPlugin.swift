@@ -216,6 +216,14 @@ public final class VideoPlayerPlugin: NSObject, FlutterPlugin, AVFoundationVideo
     // AVAudioSession doesn't exist on macOS, and audio always mixes, so just no-op.
   }
 
+  func isPictureInPictureSupported() throws -> Bool {
+    #if os(iOS)
+      return AVPictureInPictureController.isPictureInPictureSupported()
+    #else
+      return false
+    #endif
+  }
+
   func fileURLForAsset(name asset: String, package: String?) throws -> String? {
     let resource =
       if let package = package {

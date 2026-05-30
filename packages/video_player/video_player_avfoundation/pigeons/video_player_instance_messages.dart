@@ -21,6 +21,21 @@ import 'package:pigeon/pigeon.dart';
     copyrightHeader: 'pigeons/copyright.txt',
   ),
 )
+/// The rect for the picture in picture overlay.
+class PictureInPictureOverlayRect {
+  PictureInPictureOverlayRect({
+    required this.top,
+    required this.left,
+    required this.width,
+    required this.height,
+  });
+
+  double top;
+  double left;
+  double width;
+  double height;
+}
+
 /// Raw audio track data from AVMediaSelectionOption (for HLS streams).
 class MediaSelectionAudioTrackData {
   MediaSelectionAudioTrackData({
@@ -58,4 +73,16 @@ abstract class VideoPlayerInstanceApi {
   List<MediaSelectionAudioTrackData> getAudioTracks();
   @ObjCSelector('selectAudioTrackAtIndex:')
   void selectAudioTrack(int trackIndex);
+
+  @ObjCSelector('setAutomaticallyStartPictureInPicture:')
+  void setAutomaticallyStartPictureInPicture(bool enable);
+
+  @ObjCSelector('setPictureInPictureOverlayRect:')
+  void setPictureInPictureOverlayRect(PictureInPictureOverlayRect rect);
+
+  @ObjCSelector('startPictureInPicture')
+  void startPictureInPicture();
+
+  @ObjCSelector('stopPictureInPicture')
+  void stopPictureInPicture();
 }

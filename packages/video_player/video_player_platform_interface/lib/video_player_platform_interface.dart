@@ -188,6 +188,41 @@ abstract class VideoPlayerPlatform extends PlatformInterface {
   bool isVideoTrackSupportAvailable() {
     return false;
   }
+
+  /// Returns true if picture in picture is supported on the device.
+  Future<bool> isPictureInPictureSupported() async => false;
+
+  /// Enable/disable to start picture in picture automatically when the app
+  /// goes to the background.
+  Future<void> setAutomaticallyStartPictureInPicture({
+    required int playerId,
+    required bool enableStartPictureInPictureAutomaticallyFromInline,
+  }) {
+    throw UnimplementedError(
+        'setAutomaticallyStartPictureInPicture() has not been implemented.');
+  }
+
+  /// Set the location of the video player view so picture in picture can use
+  /// it for animating in/out.
+  Future<void> setPictureInPictureOverlayRect({
+    required int playerId,
+    required Rect rect,
+  }) {
+    throw UnimplementedError(
+        'setPictureInPictureOverlayRect() has not been implemented.');
+  }
+
+  /// Start picture in picture mode.
+  Future<void> startPictureInPicture(int playerId) {
+    throw UnimplementedError(
+        'startPictureInPicture() has not been implemented.');
+  }
+
+  /// Stop picture in picture mode.
+  Future<void> stopPictureInPicture(int playerId) {
+    throw UnimplementedError(
+        'stopPictureInPicture() has not been implemented.');
+  }
 }
 
 class _PlaceholderImplementation extends VideoPlayerPlatform {}
@@ -389,6 +424,12 @@ enum VideoEventType {
   /// This event is fired when the video starts or pauses due to user actions or
   /// phone calls, or other app media such as music players.
   isPlayingStateUpdate,
+
+  /// The video starting to picture in picture.
+  startingPictureInPicture,
+
+  /// The video stopped to picture in picture.
+  stoppedPictureInPicture,
 
   /// An unknown event has been received.
   unknown,

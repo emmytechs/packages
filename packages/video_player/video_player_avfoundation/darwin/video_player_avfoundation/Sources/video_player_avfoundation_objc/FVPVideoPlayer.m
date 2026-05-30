@@ -6,6 +6,9 @@
 #import "./include/video_player_avfoundation_objc/FVPVideoPlayer_Internal.h"
 
 #import <GLKit/GLKit.h>
+#if TARGET_OS_IOS
+#import <AVKit/AVKit.h>
+#endif
 
 #import "./include/video_player_avfoundation_objc/AVAssetTrackUtils.h"
 
@@ -65,6 +68,11 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
     @"playbackLikelyToKeepUp" : [NSValue valueWithPointer:playbackLikelyToKeepUpContext],
   };
 }
+
+#if TARGET_OS_IOS
+@interface FVPVideoPlayer () <AVPictureInPictureControllerDelegate>
+@end
+#endif
 
 @implementation FVPVideoPlayer {
   // Whether or not player and player item listeners have ever been registered.
@@ -155,6 +163,24 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
 
   [asset loadValuesAsynchronouslyForKeys:@[ @"tracks" ] completionHandler:assetCompletionHandler];
 
+#if TARGET_OS_IOS
+  // This is to fix 2 bugs: 1. blank video for encrypted video streams on iOS 16
+  // (https://github.com/flutter/flutter/issues/111457) and 2. swapped width and height for some
+  // video streams (not just iOS 16). An invisible AVPlayerLayer is used to overwrite the
+  // protection of pixel buffers in those streams for issue #1, and restore the correct width and
+  // height for issue #2. It is also used to start picture in picture.
+  _pipPlayerLayer = [AVPlayerLayer playerLayerWithPlayer:_player];
+  // We set the opacity to 0.001 because it is an overlay.
+  // Picture in picture will show a placeholder over other widgets when video_player is used in a
+  // ScrollView, PageView or in a widget that changes location.
+  _pipPlayerLayer.opacity = 0.001;
+  UIViewController *vc = viewProvider.viewController;
+  if (vc) {
+    [vc.view.layer addSublayer:_pipPlayerLayer];
+  }
+  [self setupPipController];
+#endif
+
   return self;
 }
 
@@ -165,6 +191,55 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
     FVPRemoveKeyValueObservers(self, FVPGetPlayerObservations(), _player);
   }
 }
+
+#if TARGET_OS_IOS
+- (void)setupPipController {
+  if ([AVPictureInPictureController isPictureInPictureSupported]) {
+    _pictureInPictureController =
+        [[AVPictureInPictureController alloc] initWithPlayerLayer:_pipPlayerLayer];
+    if (@available(iOS 14.2, *)) {
+      _pictureInPictureController.canStartPictureInPictureAutomaticallyFromInline = NO;
+    }
+    _pictureInPictureController.delegate = self;
+  }
+}
+
+- (void)startOrStopPictureInPicture:(BOOL)shouldPictureInPictureStart {
+  if (![AVPictureInPictureController isPictureInPictureSupported] ||
+      _isPictureInPictureStarted == shouldPictureInPictureStart) {
+    return;
+  }
+
+  _isPictureInPictureStarted = shouldPictureInPictureStart;
+  if (_pictureInPictureController && _isPictureInPictureStarted &&
+      ![_pictureInPictureController isPictureInPictureActive]) {
+    if (self.eventListener != nil) {
+      // The event is already sent here to make sure that Flutter UI can be updated as soon as
+      // possible.
+      [self.eventListener videoPlayerDidStartPictureInPicture];
+    }
+    [_pictureInPictureController startPictureInPicture];
+  } else if (_pictureInPictureController && !_isPictureInPictureStarted &&
+             [_pictureInPictureController isPictureInPictureActive]) {
+    [_pictureInPictureController stopPictureInPicture];
+  }
+}
+
+#pragma mark - AVPictureInPictureControllerDelegate
+
+- (void)pictureInPictureControllerDidStartPictureInPicture:
+    (AVPictureInPictureController *)pictureInPictureController {
+  _isPictureInPictureStarted = YES;
+  [self.eventListener videoPlayerDidStartPictureInPicture];
+  [self updatePlayingState];
+}
+
+- (void)pictureInPictureControllerDidStopPictureInPicture:
+    (AVPictureInPictureController *)pictureInPictureController {
+  _isPictureInPictureStarted = NO;
+  [self.eventListener videoPlayerDidStopPictureInPicture];
+}
+#endif
 
 - (void)disposeWithError:(FlutterError *_Nullable *_Nonnull)error {
   // In some hot restart scenarios, dispose can be called twice, so no-op after the first time.
@@ -178,6 +253,18 @@ static NSDictionary<NSString *, NSValue *> *FVPGetPlayerItemObservations(void) {
     FVPRemoveKeyValueObservers(self, FVPGetPlayerItemObservations(), self.player.currentItem);
     FVPRemoveKeyValueObservers(self, FVPGetPlayerObservations(), self.player);
   }
+
+#if TARGET_OS_IOS
+  if (_pictureInPictureController) {
+    _pictureInPictureController.delegate = nil;
+    if ([_pictureInPictureController isPictureInPictureActive]) {
+      [_pictureInPictureController stopPictureInPicture];
+    }
+    _pictureInPictureController = nil;
+  }
+  [_pipPlayerLayer removeFromSuperlayer];
+  _pipPlayerLayer = nil;
+#endif
 
   [self.player replaceCurrentItemWithPlayerItem:nil];
 
@@ -524,5 +611,48 @@ NS_INLINE CGFloat radiansToDegrees(CGFloat radians) {
   // use `[[AVPlayerItem asset] duration]` instead.
   return FVPCMTimeToMillis([[[_player currentItem] asset] duration]);
 }
+
+#pragma mark - PiP instance API (Pigeon)
+
+#if TARGET_OS_IOS
+- (void)setAutomaticallyStartPictureInPicture:(BOOL)enable
+                                        error:(FlutterError *_Nullable *_Nonnull)error {
+  if (@available(iOS 14.2, *)) {
+    _pictureInPictureController.canStartPictureInPictureAutomaticallyFromInline = enable;
+  }
+}
+
+- (void)setPictureInPictureOverlayRect:(FVPPictureInPictureOverlayRect *)rect
+                                 error:(FlutterError *_Nullable *_Nonnull)error {
+  if (_pipPlayerLayer) {
+    _pipPlayerLayer.frame = CGRectMake(rect.left, rect.top, rect.width, rect.height);
+  }
+}
+
+- (void)startPictureInPicture:(FlutterError *_Nullable *_Nonnull)error {
+  NSArray *backgroundModes =
+      [NSBundle.mainBundle objectForInfoDictionaryKey:@"UIBackgroundModes"];
+  if (![backgroundModes isKindOfClass:[NSArray class]] ||
+      ![backgroundModes containsObject:@"audio"]) {
+    *error = [FlutterError errorWithCode:@"video_player"
+                                 message:@"UIBackgroundModes audio is missing in Info.plist"
+                                 details:nil];
+    return;
+  }
+  [self startOrStopPictureInPicture:YES];
+}
+
+- (void)stopPictureInPicture:(FlutterError *_Nullable *_Nonnull)error {
+  [self startOrStopPictureInPicture:NO];
+}
+#else
+// macOS stubs — PiP is not supported on macOS.
+- (void)setAutomaticallyStartPictureInPicture:(BOOL)enable
+                                        error:(FlutterError *_Nullable *_Nonnull)error {}
+- (void)setPictureInPictureOverlayRect:(FVPPictureInPictureOverlayRect *)rect
+                                 error:(FlutterError *_Nullable *_Nonnull)error {}
+- (void)startPictureInPicture:(FlutterError *_Nullable *_Nonnull)error {}
+- (void)stopPictureInPicture:(FlutterError *_Nullable *_Nonnull)error {}
+#endif
 
 @end
